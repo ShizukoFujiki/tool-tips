@@ -1,0 +1,6 @@
+# Transfer logs contain private local paths.
+transfer-logs/
+
+# Local queues contain private paths.
+transfer-queues/
+folders.csv
