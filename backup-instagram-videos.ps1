@@ -7,7 +7,7 @@ REQUIREMENTS
   - Either place gallery-dl.exe beside this script/in PATH, or install the
     Python version. To install or update the Python version, run:
       py -m pip install -U gallery-dl
-  - Be logged into Instagram in Firefox, Chrome, or Edge.
+  - Be logged into Instagram in Firefox, Chrome, Edge, or Vivaldi.
   - Download only media you own or have permission to archive.
 
 HOW TO RUN
@@ -16,7 +16,7 @@ HOW TO RUN
       powershell.exe -ExecutionPolicy Bypass -File .\Backup-Instagram-Videos.ps1
   3. Paste a complete profile URL, for example:
       https://www.instagram.com/USERNAME/
-  4. Enter firefox, chrome, or edge when prompted.
+  4. Enter firefox, chrome, edge, or vivaldi when prompted.
   5. Keep the window open until the script finishes.
 
 DEFAULT OUTPUT
@@ -26,7 +26,7 @@ THE ACCOUNT FOLDER CONTAINS
   - Downloaded MP4 videos with date, views, and likes in each filename.
   - A matching .info.json metadata file for each video.
   - Instagram-Video-URLs.txt containing the discovered post/Reel URLs.
-  - Instagram-download-archive.sqlite3 to prevent duplicate downloads.
+  - Instagram-download-archive.txt to prevent duplicate downloads.
   - Instagram-Download.log for troubleshooting.
 
 FILENAME FORMAT
@@ -46,7 +46,7 @@ NOTES
 param(
     [string]$ProfileUrl,
     [string]$DestinationRoot,
-    [ValidateSet('firefox', 'chrome', 'edge')]
+    [ValidateSet('firefox', 'chrome', 'edge', 'vivaldi')]
     [string]$CookieBrowser
 )
 
@@ -91,11 +91,12 @@ New-Item -ItemType Directory -Force -Path $profileDestination | Out-Null
 $profileDestination = (Resolve-Path -LiteralPath $profileDestination).Path
 
 if (-not $CookieBrowser) {
-    $answer = Read-Host 'Cookie browser: firefox, chrome, or edge (press Enter for firefox)'
-    $CookieBrowser = if ([string]::IsNullOrWhiteSpace($answer)) { 'firefox' } else { $answer.ToLowerInvariant() }
+    $answer = Read-Host 'Cookie browser: firefox, chrome, edge, or vivaldi (press Enter for firefox)'
+    $CookieBrowser = if ([string]::IsNullOrWhiteSpace($answer)) { 'firefox' } else { $answer.Trim().ToLowerInvariant() }
 }
-if ($CookieBrowser -notin @('firefox', 'chrome', 'edge')) {
-    Write-Host 'Cookie browser must be firefox, chrome, or edge.' -ForegroundColor Red
+$CookieBrowser = $CookieBrowser.ToLowerInvariant()
+if ($CookieBrowser -notin @('firefox', 'chrome', 'edge', 'vivaldi')) {
+    Write-Host 'Cookie browser must be firefox, chrome, edge, or vivaldi.' -ForegroundColor Red
     Read-Host 'Press Enter to close'
     exit 1
 }
@@ -181,7 +182,7 @@ $ErrorActionPreference = $savedErrorPreference
 
 $urls = @(Get-Content -LiteralPath $urlList -ErrorAction SilentlyContinue |
     Where-Object { $_ -match '^https?://(?:www\.)?instagram\.com/(?:p|reels?)/' } |
-    Sort-Object -Unique)
+    Sort-Object -CaseSensitive -Unique)
 [System.IO.File]::WriteAllLines($urlList, [string[]]$urls, [System.Text.UTF8Encoding]::new($false))
 
 "gallery-dl discovery exit code: $discoveryCode" | Add-Content -LiteralPath $log
@@ -198,7 +199,8 @@ if ($urls.Count -eq 0) {
 $filename = '[date_%(upload_date>%Y-%m-%d)s] [views_%(view_count)s] [likes_%(like_count)s] %(title).80B [%(id)s].%(ext)s'
 $ytArguments = @(
     '--ignore-config'
-    '--ignore-errors'
+    '--no-abort-on-error'
+    '--no-overwrites'
     '--continue'
     '--cookies-from-browser', $CookieBrowser
     '--download-archive', $archive
@@ -222,7 +224,11 @@ $ErrorActionPreference = $savedErrorPreference
 "yt-dlp exit code: $downloadCode" | Add-Content -LiteralPath $log
 "Run finished: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')" | Add-Content -LiteralPath $log
 
-if ($downloadCode -eq 0) {
+if ($discoveryCode -ne 0) {
+    "Final status: INCOMPLETE (gallery-dl exit $discoveryCode)" | Add-Content -LiteralPath $log
+    Write-Host "Instagram discovery was incomplete. Check the log and retry." -ForegroundColor Red
+    $downloadCode = $discoveryCode
+} elseif ($downloadCode -eq 0) {
     'Final status: SUCCESS' | Add-Content -LiteralPath $log
     Write-Host 'SUCCESS: Instagram video backup and JSON metadata export finished.' -ForegroundColor Green
 } else {
@@ -234,3 +240,4 @@ Write-Host "Archive: $archive"
 Write-Host "Discovered URL list: $urlList"
 Write-Host "Diagnostic log: $log"
 Read-Host 'Press Enter to close'
+exit $downloadCode

@@ -12,7 +12,7 @@ HOW TO RUN
   2. Open that folder in File Explorer.
   3. Type powershell in the address bar and press Enter.
   4. Run this command:
-       powershell.exe -ExecutionPolicy Bypass -File .\Backup-TikTok-Profile.ps1
+       powershell.exe -ExecutionPolicy Bypass -File .\backup-tiktok-videos.ps1
   5. Paste the full profile URL, for example:
        https://www.tiktok.com/@USERNAME
   6. The script automatically creates this account-specific folder:
@@ -42,24 +42,24 @@ IMPORTANT NOTES
 
 EXAMPLES
   Interactive:
-    powershell.exe -ExecutionPolicy Bypass -File .\Backup-TikTok-Profile.ps1
+    powershell.exe -ExecutionPolicy Bypass -File .\backup-tiktok-videos.ps1
 
   Supply everything in one command:
-    powershell.exe -ExecutionPolicy Bypass -File .\Backup-TikTok-Profile.ps1 `
+    powershell.exe -ExecutionPolicy Bypass -File .\backup-tiktok-videos.ps1 `
       -ProfileUrl 'https://www.tiktok.com/@USERNAME' `
-      -Destination 'E:\TikTok Backup' -CookieBrowser firefox
+      -Destination 'E:\TikTok Backup' -CookieBrowser vivaldi
     Destination is the backup ROOT; the TikTok account name is added to it.
 
   Refresh the current metadata/CSV without re-downloading archived videos:
-    powershell.exe -ExecutionPolicy Bypass -File .\Backup-TikTok-Profile.ps1 `
+    powershell.exe -ExecutionPolicy Bypass -File .\backup-tiktok-videos.ps1 `
       -ProfileUrl 'https://www.tiktok.com/@USERNAME' `
-      -Destination 'E:\TikTok Backup' -CookieBrowser firefox -RefreshMetadata
+      -Destination 'E:\TikTok Backup' -CookieBrowser vivaldi -RefreshMetadata
 #>
 
 param(
     [string]$ProfileUrl,
     [string]$Destination,
-    [ValidateSet('none', 'chrome', 'firefox', 'edge')]
+    [ValidateSet('none', 'chrome', 'firefox', 'edge', 'vivaldi')]
     [string]$CookieBrowser,
     [switch]$RefreshMetadata
 )
@@ -106,12 +106,13 @@ if ((Split-Path -Path $backupRoot.TrimEnd('\') -Leaf) -ieq $safeAccountName) {
 }
 
 if (-not $CookieBrowser) {
-    $answer = Read-Host 'Cookie browser: none, chrome, firefox, or edge (press Enter for none)'
-    $CookieBrowser = if ([string]::IsNullOrWhiteSpace($answer)) { 'none' } else { $answer.ToLowerInvariant() }
+    $answer = Read-Host 'Cookie browser: none, chrome, firefox, edge, or vivaldi (press Enter for none)'
+    $CookieBrowser = if ([string]::IsNullOrWhiteSpace($answer)) { 'none' } else { $answer.Trim().ToLowerInvariant() }
 }
 
-if ($CookieBrowser -notin @('none', 'chrome', 'firefox', 'edge')) {
-    Write-Host 'Cookie browser must be none, chrome, firefox, or edge.' -ForegroundColor Red
+$CookieBrowser = $CookieBrowser.ToLowerInvariant()
+if ($CookieBrowser -notin @('none', 'chrome', 'firefox', 'edge', 'vivaldi')) {
+    Write-Host 'Cookie browser must be none, chrome, firefox, edge, or vivaldi.' -ForegroundColor Red
     Read-Host 'Press Enter to close'
     exit 1
 }
@@ -153,7 +154,7 @@ $template = '[date_%(upload_date>%Y-%m-%d)s] [views_%(view_count)s] [likes_%(lik
 
 $ytArguments = @(
     '--ignore-config'
-    '--ignore-errors'
+    '--no-abort-on-error'
     '--continue'
     '--write-info-json'
     '--clean-info-json'
@@ -169,7 +170,10 @@ if ($RefreshMetadata) {
     $ytArguments += @('--skip-download', '--force-overwrites')
 } else {
     # Normal backup mode: skip IDs that have already been downloaded successfully.
-    $ytArguments += @('--no-overwrites', '--download-archive', $archive)
+    $ytArguments += @(
+        '--no-overwrites'
+        '--download-archive', $archive
+    )
 }
 
 if ($CookieBrowser -ne 'none') {
@@ -235,3 +239,4 @@ if ($downloadCode -eq 0) {
 Write-Host "CSV inventory: $csv"
 Write-Host "Diagnostic log: $log"
 Read-Host 'Press Enter to close'
+exit $downloadCode
